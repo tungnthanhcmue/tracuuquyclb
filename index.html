@@ -970,16 +970,14 @@
     </div>
   </div>
 
-  <!-- MODAL THÊM / SỬA THÀNH VIÊN -->
+  <!-- MODAL THÊM / SỬA THÀNH VIÊN (HỖ TRỢ 1 SINH VIÊN THAM GIA NHIỀU CLB) -->
   <div id="memberModal" class="modal-backdrop">
-    <div class="modal">
-      <h3 style="color:var(--primary);margin-bottom:12px;" id="memberModalTitle">Thêm / Sửa Thành Viên CLB</h3>
+    <div class="modal" style="max-width:680px;">
+      <h3 style="color:var(--primary);margin-bottom:8px;" id="memberModalTitle">Thêm / Sửa Thành Viên CLB</h3>
+      <div id="memExistingClubsHint" style="display:none;background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;border-radius:8px;padding:8px 12px;font-size:12.5px;margin-bottom:10px;"></div>
       <div class="form-grid">
-        <div class="form-group"><label for="memMaCLB">Thuộc Câu lạc bộ *</label><select id="memMaCLB" class="form-control" onchange="onMemberModalClubChange()"></select></div>
-        <div class="form-group"><label for="memMaTV">Mã thành viên / MSSV *</label><input type="text" id="memMaTV" class="form-control"></div>
+        <div class="form-group"><label for="memMaTV">Mã thành viên / MSSV *</label><input type="text" id="memMaTV" class="form-control" placeholder="Nhập MSSV để tự điền nếu đã có..." oninput="onMemberModalMaTvInput()"></div>
         <div class="form-group"><label for="memHoTen">Họ và tên *</label><input type="text" id="memHoTen" class="form-control"></div>
-        <div class="form-group"><label for="memNhom">Nhóm / Ban *</label><select id="memNhom" class="form-control"></select></div>
-        <div class="form-group"><label for="memChucVu">Chức vụ</label><input type="text" id="memChucVu" class="form-control" placeholder="Thành viên / Trưởng ban"></div>
         <div class="form-group"><label for="memEmail">Email</label><input type="email" id="memEmail" class="form-control"></div>
         <div class="form-group"><label for="memSdt">Số điện thoại</label><input type="text" id="memSdt" class="form-control"></div>
         <div class="form-group">
@@ -991,9 +989,18 @@
         </div>
         <div class="form-group"><label for="memGhiChu">Ghi chú</label><input type="text" id="memGhiChu" class="form-control"></div>
       </div>
+
+      <!-- Tích chọn 1 hoặc nhiều Câu lạc bộ mà sinh viên tham gia -->
+      <div style="margin-top:10px;background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
+        <div style="font-size:13px;font-weight:700;color:var(--primary);margin-bottom:6px;">
+          🏢 Câu lạc bộ &amp; Nhóm tham gia * <span style="font-weight:400;font-size:12px;color:var(--muted);">(Có thể tích chọn nhiều CLB cùng lúc cho 1 sinh viên)</span>
+        </div>
+        <div id="memClubsAssignList" style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;"></div>
+      </div>
+
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
         <button type="button" class="btn btn-outline" onclick="closeModal('memberModal')">Hủy</button>
-        <button type="button" class="btn btn-primary" onclick="submitMemberModal()">Lưu thành viên</button>
+        <button type="button" class="btn btn-primary" id="btnSaveMemberModal" onclick="submitMemberModal()">Lưu thành viên</button>
       </div>
     </div>
   </div>

@@ -617,7 +617,7 @@ function rebuildDropdownsAndDatalists() {
     if (clubs.length === 1) STATE.selectedClub = clubs[0].maCLB;
   }
 
-  ['campMaCLB', 'recMaCLB', 'grpMaCLB', 'memMaCLB', 'memberImportClub'].forEach(id => {
+  ['campMaCLB', 'recMaCLB', 'grpMaCLB', 'memberImportClub'].forEach(id => {
     const sel = document.getElementById(id);
     if (!sel) return;
     const prev = sel.value;
@@ -638,8 +638,6 @@ function rebuildDropdownsAndDatalists() {
 
   const recClub = document.getElementById('recMaCLB')?.value || getDefaultActiveClubCode();
   populateGroupSelectForClub('recNhom', recClub);
-  const memClub = document.getElementById('memMaCLB')?.value || getDefaultActiveClubCode();
-  populateGroupSelectForClub('memNhom', memClub);
 
   const scopedGroups = getScopedItems(STATE.groups);
   const uniqueGroupCodes = [];
@@ -692,10 +690,6 @@ function onReceiptClubChange() {
   }
 }
 
-function onMemberModalClubChange() {
-  const maCLB = document.getElementById('memMaCLB')?.value || '';
-  populateGroupSelectForClub('memNhom', maCLB);
-}
 
 /* ================= TÍNH TOÁN THỐNG KÊ TỪNG LOẠI QUỸ ================= */
 
@@ -1267,10 +1261,13 @@ function onReceiptFundTypeChange() {
 
 function onReceiptMemberInput() {
   const ma = document.getElementById('recMaTV').value.trim().toUpperCase();
-  const m = _MEMBER_MAP.get(ma);
+  const recClub = document.getElementById('recMaCLB')?.value || '';
+  const m = (recClub && _MEMBER_MAP.get(recClub + '::' + ma)) || _MEMBER_MAP.get(ma);
   if (!m) return;
   document.getElementById('recHoTen').value = m.hoTen;
-  document.getElementById('recNhom').value = m.maNhom;
+  if (!recClub || m.maCLB === recClub) {
+    document.getElementById('recNhom').value = m.maNhom;
+  }
   document.getElementById('recEmail').value = m.email || '';
 }
 
@@ -1743,22 +1740,36 @@ function renderStatsTab() {
 
 function computePerMemberStats(scopedReceipts, scopedMembers, campFilter) {
   const map = {};
+  const addClubGroup = (row, maCLB, maNhom) => {
+    const cgKey = `${maCLB || ''}::${maNhom || ''}`;
+    if (!row._cgSet.has(cgKey) && (maCLB || maNhom)) {
+      row._cgSet.add(cgKey);
+      row.clubGroups.push({ maCLB: maCLB || '', maNhom: maNhom || '' });
+    }
+  };
   (scopedMembers || []).forEach(m => {
     const key = (m.maTV || m.hoTen || '').trim().toUpperCase();
     if (!key) return;
-    map[key] = {
-      maTV: m.maTV || '',
-      hoTen: m.hoTen || '',
-      email: m.email || '',
-      maCLB: m.maCLB || '',
-      maNhom: m.maNhom || '',
-      totalReceipts: 0,
-      paidReceipts: 0,
-      clubPaid: 0,
-      clubPending: 0,
-      partyPaid: 0,
-      partyPending: 0
-    };
+    if (!map[key]) {
+      map[key] = {
+        maTV: m.maTV || '',
+        hoTen: m.hoTen || '',
+        email: m.email || '',
+        maCLB: m.maCLB || '',
+        maNhom: m.maNhom || '',
+        clubGroups: [],
+        _cgSet: new Set(),
+        totalReceipts: 0,
+        paidReceipts: 0,
+        clubPaid: 0,
+        clubPending: 0,
+        partyPaid: 0,
+        partyPending: 0
+      };
+    } else {
+      if (!map[key].email && m.email) map[key].email = m.email;
+    }
+    addClubGroup(map[key], m.maCLB, m.maNhom);
   });
 
   (scopedReceipts || []).forEach(r => {
@@ -1772,6 +1783,8 @@ function computePerMemberStats(scopedReceipts, scopedMembers, campFilter) {
         email: r.email || '',
         maCLB: r.maCLB || '',
         maNhom: r.maNhom || '',
+        clubGroups: [],
+        _cgSet: new Set(),
         totalReceipts: 0,
         paidReceipts: 0,
         clubPaid: 0,
@@ -1781,6 +1794,7 @@ function computePerMemberStats(scopedReceipts, scopedMembers, campFilter) {
       };
     }
     const row = map[key];
+    addClubGroup(row, r.maCLB, r.maNhom);
     const amt = Number(r.soTien) || 0;
     const isPaid = r.trangThai === 'DA_THANH_TOAN';
     row.totalReceipts++;
@@ -1823,7 +1837,8 @@ function renderStatsByMember() {
     if (statusFilter === 'DA_DU' && !(x.totalReceipts > 0 && x.totalPending === 0)) return false;
     if (statusFilter === 'CHUA_CO_PHIEU' && x.totalReceipts > 0) return false;
     if (q) {
-      const hay = `${x.maTV} ${x.hoTen} ${x.email} ${x.maNhom} ${groupNameByCode(x.maNhom, x.maCLB)} ${clubNameByCode(x.maCLB)}`.toLowerCase();
+      const cgHay = (x.clubGroups || []).map(cg => `${cg.maCLB} ${clubNameByCode(cg.maCLB)} ${cg.maNhom} ${groupNameByCode(cg.maNhom, cg.maCLB)}`).join(' ');
+      const hay = `${x.maTV} ${x.hoTen} ${x.email} ${cgHay}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -1860,8 +1875,12 @@ function renderStatsByMember() {
           <div style="font-size:11.5px;color:var(--muted);">${esc(x.maTV || '-')}${x.email ? ' • ' + esc(x.email) : ''}</div>
         </td>
         <td>
-          <div style="font-size:12px;font-weight:600;color:var(--primary);">${esc(clubNameByCode(x.maCLB))}</div>
-          <span class="badge badge-group">${esc(groupNameByCode(x.maNhom, x.maCLB))}</span>
+          ${(x.clubGroups && x.clubGroups.length ? x.clubGroups : [{ maCLB: x.maCLB, maNhom: x.maNhom }]).map(cg => `
+            <div style="margin-bottom:3px;">
+              <span style="font-size:11.5px;font-weight:600;color:var(--primary);">${esc(clubNameByCode(cg.maCLB))}</span>
+              <span class="badge badge-group" style="margin-left:3px;">${esc(groupNameByCode(cg.maNhom, cg.maCLB))}</span>
+            </div>
+          `).join('')}
         </td>
         <td><strong>${x.paidReceipts}</strong> / ${x.totalReceipts} phiếu</td>
         <td>
@@ -1944,8 +1963,8 @@ function exportFundStatsExcel() {
           <td>${i + 1}</td>
           <td>${esc(m.maTV)}</td>
           <td>${esc(m.hoTen)}</td>
-          <td>${esc(clubNameByCode(m.maCLB))}</td>
-          <td>${esc(groupNameByCode(m.maNhom, m.maCLB))}</td>
+          <td>${esc((m.clubGroups || []).map(cg => clubNameByCode(cg.maCLB)).filter((v, idx, a) => a.indexOf(v) === idx).join(', ') || clubNameByCode(m.maCLB))}</td>
+          <td>${esc((m.clubGroups || []).map(cg => groupNameByCode(cg.maNhom, cg.maCLB)).join(', ') || groupNameByCode(m.maNhom, m.maCLB))}</td>
           <td>${m.paidReceipts}/${m.totalReceipts}</td>
           <td style="text-align:right;mso-number-format:'#,##0';">${m.clubPaid}</td>
           <td style="text-align:right;mso-number-format:'#,##0';">${m.clubPending}</td>
@@ -2178,12 +2197,26 @@ async function removeGroup(maNhom, maCLB) {
   }
 }
 
+function getClubsForMaTV(maTV) {
+  const key = String(maTV || '').trim().toUpperCase();
+  if (!key) return [];
+  return (STATE.members || []).filter(m => String(m.maTV || '').trim().toUpperCase() === key);
+}
+
 function renderMembersTable() {
   const q = (document.getElementById('filterMemSearch')?.value || '').trim().toLowerCase();
   const grp = document.getElementById('filterMemGroup')?.value || 'ALL';
   const st = document.getElementById('filterMemStatus')?.value || 'ALL';
   const canEdit = STATE.user && ['admin', 'thu_quy', 'truong_nhom'].includes(STATE.user.vaiTro);
   const canDel = STATE.user && ['admin', 'thu_quy'].includes(STATE.user.vaiTro);
+
+  const clubCountMap = {};
+  (STATE.members || []).forEach(m => {
+    const k = String(m.maTV || '').trim().toUpperCase();
+    if (!k) return;
+    if (!clubCountMap[k]) clubCountMap[k] = new Set();
+    clubCountMap[k].add(m.maCLB);
+  });
 
   const filtered = getScopedItems(STATE.members).filter(m => {
     if (grp !== 'ALL' && m.maNhom !== grp) return false;
@@ -2201,85 +2234,180 @@ function renderMembersTable() {
     return;
   }
 
-  tbody.innerHTML = filtered.map(m => `
-    <tr>
-      <td>${clubPillHtml(m.maCLB)}</td>
-      <td><strong>${esc(m.maTV)}</strong></td>
-      <td style="font-weight:600;">${esc(m.hoTen)}</td>
-      <td><span class="badge badge-group">${esc(groupNameByCode(m.maNhom, m.maCLB))}</span></td>
-      <td>${esc(m.chucVu || 'Thành viên')}</td>
-      <td style="font-size:12px;">${esc(m.email || '-')}</td>
-      <td>${esc(m.soDienThoai || '-')}</td>
-      <td><span class="badge ${m.trangThai === 'DANG_HOAT_DONG' ? 'badge-paid' : 'badge-unpaid'}">${m.trangThai === 'DANG_HOAT_DONG' ? 'Hoạt động' : 'Tạm nghỉ'}</span></td>
-      <td style="white-space:nowrap;">
-        ${canEdit ? `<button type="button" class="btn btn-outline btn-sm" onclick="editMember('${esc(m.maTV)}', '${esc(m.maCLB)}')">Sửa</button> ` : ''}
-        ${canDel ? `<button type="button" class="btn btn-danger btn-sm" onclick="removeMember('${esc(m.maTV)}', '${esc(m.maCLB)}')">Xóa</button>` : ''}
-      </td>
-    </tr>
-  `).join('');
+  tbody.innerHTML = filtered.map(m => {
+    const k = String(m.maTV || '').trim().toUpperCase();
+    const clubCnt = clubCountMap[k] ? clubCountMap[k].size : 1;
+    return `
+      <tr>
+        <td>${clubPillHtml(m.maCLB)}</td>
+        <td>
+          <strong>${esc(m.maTV)}</strong>
+          ${clubCnt > 1 ? `<div style="margin-top:2px;"><span class="badge badge-paid" style="font-size:10.5px;">🔗 ${clubCnt} CLB</span></div>` : ''}
+        </td>
+        <td style="font-weight:600;">${esc(m.hoTen)}</td>
+        <td><span class="badge badge-group">${esc(groupNameByCode(m.maNhom, m.maCLB))}</span></td>
+        <td>${esc(m.chucVu || 'Thành viên')}</td>
+        <td style="font-size:12px;">${esc(m.email || '-')}</td>
+        <td>${esc(m.soDienThoai || '-')}</td>
+        <td><span class="badge ${m.trangThai === 'DANG_HOAT_DONG' ? 'badge-paid' : 'badge-unpaid'}">${m.trangThai === 'DANG_HOAT_DONG' ? 'Hoạt động' : 'Tạm nghỉ'}</span></td>
+        <td style="white-space:nowrap;">
+          ${canEdit ? `<button type="button" class="btn btn-outline btn-sm" onclick="editMember('${esc(m.maTV)}', '${esc(m.maCLB)}')">Sửa / +CLB</button> ` : ''}
+          ${canDel ? `<button type="button" class="btn btn-danger btn-sm" onclick="removeMember('${esc(m.maTV)}', '${esc(m.maCLB)}')">Xóa</button>` : ''}
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function renderMemberModalClubAssignList(existingByClub, defaultCheckClub) {
+  const wrap = document.getElementById('memClubsAssignList');
+  if (!wrap) return;
+  const clubs = (STATE.clubs || []).filter(c => c.trangThai !== 'TAM_NGUNG');
+  if (!clubs.length) {
+    wrap.innerHTML = '<div style="font-size:12.5px;color:var(--muted);">Chưa có Câu lạc bộ nào đang hoạt động.</div>';
+    return;
+  }
+
+  wrap.innerHTML = clubs.map(c => {
+    const existing = existingByClub && existingByClub[c.maCLB];
+    const isChecked = Boolean(existing) || (!Object.keys(existingByClub || {}).length && c.maCLB === defaultCheckClub);
+    const groups = (STATE.groups || []).filter(g => g.maCLB === c.maCLB && g.trangThai === 'HOAT_DONG');
+    const selectedGroup = existing ? existing.maNhom : (groups[0] ? groups[0].maNhom : '');
+    const chucVu = existing ? (existing.chucVu || 'Thành viên') : 'Thành viên';
+    const groupOptions = groups.length
+      ? groups.map(g => `<option value="${esc(g.maNhom)}" ${g.maNhom === selectedGroup ? 'selected' : ''}>${esc(g.tenNhom)}</option>`).join('')
+      : '<option value="">(Chưa có nhóm)</option>';
+
+    return `
+      <div class="mem-club-row" data-club="${esc(c.maCLB)}" style="display:grid;grid-template-columns:minmax(160px,1.2fr) minmax(130px,1fr) minmax(120px,0.9fr);gap:8px;align-items:center;padding:8px 10px;border-radius:8px;border:1px solid ${isChecked ? '#0f766e' : 'var(--border)'};background:${isChecked ? '#f0fdfa' : '#fff'};">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600;margin:0;">
+          <input type="checkbox" class="mem-club-chk" value="${esc(c.maCLB)}" ${isChecked ? 'checked' : ''} onchange="onMemClubRowToggle(this)">
+          <span>${esc(c.tenCLB)}</span>
+        </label>
+        <select class="form-control mem-club-group" style="padding:5px 8px;font-size:12.5px;" ${isChecked ? '' : 'disabled'}>
+          ${groupOptions}
+        </select>
+        <input type="text" class="form-control mem-club-role" value="${esc(chucVu)}" placeholder="Chức vụ" style="padding:5px 8px;font-size:12.5px;" ${isChecked ? '' : 'disabled'}>
+      </div>
+    `;
+  }).join('');
+}
+
+function onMemClubRowToggle(cb) {
+  const row = cb.closest('.mem-club-row');
+  if (!row) return;
+  const checked = cb.checked;
+  row.style.borderColor = checked ? '#0f766e' : 'var(--border)';
+  row.style.background = checked ? '#f0fdfa' : '#fff';
+  row.querySelectorAll('.mem-club-group, .mem-club-role').forEach(el => { el.disabled = !checked; });
+}
+
+function onMemberModalMaTvInput() {
+  const maTV = document.getElementById('memMaTV').value.trim().toUpperCase();
+  const hint = document.getElementById('memExistingClubsHint');
+  const existingList = getClubsForMaTV(maTV);
+  if (!existingList.length) {
+    if (hint) { hint.style.display = 'none'; hint.textContent = ''; }
+    return;
+  }
+  const first = existingList[0];
+  if (!document.getElementById('memHoTen').value.trim()) document.getElementById('memHoTen').value = first.hoTen || '';
+  if (!document.getElementById('memEmail').value.trim()) document.getElementById('memEmail').value = first.email || '';
+  if (!document.getElementById('memSdt').value.trim()) document.getElementById('memSdt').value = first.soDienThoai || '';
+
+  const byClub = {};
+  existingList.forEach(item => { byClub[item.maCLB] = item; });
+  renderMemberModalClubAssignList(byClub, getDefaultActiveClubCode());
+
+  if (hint) {
+    hint.style.display = 'block';
+    hint.innerHTML = `ℹ️ Sinh viên <strong>${esc(first.hoTen)}</strong> (${esc(maTV)}) hiện đang tham gia <strong>${existingList.length} CLB</strong>: ${existingList.map(x => esc(clubNameByCode(x.maCLB))).join(', ')}. Bạn có thể tích chọn thêm CLB mới ở bên dưới.`;
+  }
 }
 
 function openMemberModal() {
-  document.getElementById('memberModalTitle').textContent = 'Thêm Thành Viên Mới';
-  const memClub = document.getElementById('memMaCLB');
-  if (memClub) {
-    memClub.disabled = false;
-    memClub.value = getDefaultActiveClubCode();
-    populateGroupSelectForClub('memNhom', memClub.value);
-  }
-  ['memMaTV', 'memHoTen', 'memChucVu', 'memEmail', 'memSdt', 'memGhiChu'].forEach(id => { document.getElementById(id).value = ''; });
+  document.getElementById('memberModalTitle').textContent = 'Thêm Thành Viên Mới (Hỗ trợ nhiều CLB)';
+  ['memMaTV', 'memHoTen', 'memEmail', 'memSdt', 'memGhiChu'].forEach(id => { document.getElementById(id).value = ''; });
   document.getElementById('memMaTV').readOnly = false;
   document.getElementById('memTrangThai').value = 'DANG_HOAT_DONG';
+  const hint = document.getElementById('memExistingClubsHint');
+  if (hint) { hint.style.display = 'none'; hint.textContent = ''; }
+  renderMemberModalClubAssignList({}, getDefaultActiveClubCode());
   document.getElementById('memberModal').classList.add('show');
 }
 
 function editMember(maTV, maCLB) {
-  const m = _MEMBER_MAP.get((maCLB ? maCLB + '::' : '') + String(maTV).toUpperCase()) || _MEMBER_MAP.get(String(maTV).toUpperCase());
+  const existingList = getClubsForMaTV(maTV);
+  const m = _MEMBER_MAP.get((maCLB ? maCLB + '::' : '') + String(maTV).toUpperCase()) || existingList[0];
   if (!m) return;
-  document.getElementById('memberModalTitle').textContent = 'Cập nhật Thành Viên ' + m.hoTen;
-  const memClub = document.getElementById('memMaCLB');
-  if (memClub) {
-    memClub.value = m.maCLB;
-    memClub.disabled = true;
-    populateGroupSelectForClub('memNhom', m.maCLB, m.maNhom);
-  }
+  document.getElementById('memberModalTitle').textContent = 'Cập nhật Thành Viên & CLB tham gia — ' + m.hoTen;
   document.getElementById('memMaTV').value = m.maTV;
   document.getElementById('memMaTV').readOnly = true;
   document.getElementById('memHoTen').value = m.hoTen;
-  document.getElementById('memNhom').value = m.maNhom;
-  document.getElementById('memChucVu').value = m.chucVu || '';
   document.getElementById('memEmail').value = m.email || '';
   document.getElementById('memSdt').value = m.soDienThoai || '';
   document.getElementById('memTrangThai').value = m.trangThai || 'DANG_HOAT_DONG';
   document.getElementById('memGhiChu').value = m.ghiChu || '';
+
+  const byClub = {};
+  existingList.forEach(item => { byClub[item.maCLB] = item; });
+  renderMemberModalClubAssignList(byClub, m.maCLB);
+
+  const hint = document.getElementById('memExistingClubsHint');
+  if (hint) {
+    hint.style.display = 'block';
+    hint.innerHTML = `🔗 Sinh viên đang tham gia <strong>${existingList.length} CLB</strong>: ${existingList.map(x => esc(clubNameByCode(x.maCLB))).join(', ')}. Tích thêm CLB bên dưới để đăng ký sinh viên tham gia nhiều CLB cùng lúc.`;
+  }
   document.getElementById('memberModal').classList.add('show');
 }
 
 async function submitMemberModal() {
-  const res = await apiCall('saveMember', {
-    maCLB: document.getElementById('memMaCLB').value,
-    maTV: document.getElementById('memMaTV').value.trim(),
-    hoTen: document.getElementById('memHoTen').value.trim(),
-    maNhom: document.getElementById('memNhom').value,
-    chucVu: document.getElementById('memChucVu').value.trim(),
-    email: document.getElementById('memEmail').value.trim(),
-    soDienThoai: document.getElementById('memSdt').value.trim(),
-    trangThai: document.getElementById('memTrangThai').value,
-    ghiChu: document.getElementById('memGhiChu').value.trim()
+  const maTV = document.getElementById('memMaTV').value.trim();
+  const hoTen = document.getElementById('memHoTen').value.trim();
+  if (!maTV || !hoTen) return showToast('Vui lòng nhập đầy đủ MSSV và Họ tên.');
+
+  const memberships = [];
+  document.querySelectorAll('#memClubsAssignList .mem-club-row').forEach(row => {
+    const chk = row.querySelector('.mem-club-chk');
+    if (chk && chk.checked) {
+      const maCLB = chk.value;
+      const maNhom = row.querySelector('.mem-club-group')?.value || '';
+      const chucVu = row.querySelector('.mem-club-role')?.value.trim() || 'Thành viên';
+      if (maCLB && maNhom) memberships.push({ maCLB, maNhom, chucVu });
+    }
   });
-  showToast(res.message);
-  if (res.ok) {
-    STATE.members = res.members;
-    rebuildFastIndexes();
-    rebuildDropdownsAndDatalists();
-    closeModal('memberModal');
-    markAllTabsDirty();
-    renderTabIfDirty('tabMembers');
+  if (!memberships.length) return showToast('Vui lòng tích chọn ít nhất 1 Câu lạc bộ có Nhóm / Ban hợp lệ.');
+
+  const btn = document.getElementById('btnSaveMemberModal');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await apiCall('saveMemberMultiClub', {
+      maTV,
+      hoTen,
+      email: document.getElementById('memEmail').value.trim(),
+      soDienThoai: document.getElementById('memSdt').value.trim(),
+      trangThai: document.getElementById('memTrangThai').value,
+      ghiChu: document.getElementById('memGhiChu').value.trim(),
+      memberships
+    });
+    showToast(res.message);
+    if (res.ok) {
+      STATE.members = res.members;
+      rebuildFastIndexes();
+      rebuildDropdownsAndDatalists();
+      closeModal('memberModal');
+      markAllTabsDirty();
+      renderTabIfDirty('tabMembers');
+    }
+  } catch (err) {
+    showToast('Lỗi lưu thành viên: ' + (err.message || err));
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
 async function removeMember(maTV, maCLB) {
-  const ok = await openConfirmModal('Xóa thành viên ' + maTV + '?');
+  const ok = await openConfirmModal(`Xóa sinh viên ${maTV} khỏi CLB ${clubNameByCode(maCLB)}? (Không ảnh hưởng đến các CLB khác mà sinh viên này đang tham gia)`);
   if (!ok) return;
   const res = await apiCall('deleteMember', { maTV, maCLB });
   showToast(res.message);
