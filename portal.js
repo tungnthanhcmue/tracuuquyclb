@@ -1,10 +1,8 @@
 /* ==========================================================================
-   CỔNG TRA CỨU & ĐÓNG QUỸ SINH VIÊN ĐỘC LẬP (V2.0)
-   Chỉ kết nối 4 API công khai (publicListClubs, publicLookupInvoices,
-   publicGetInvoiceQr, publicCheckInvoicePaid) — KHÔNG chứa mã nguồn quản trị.
+   CỔNG TRA CỨU & ĐÓNG QUỸ SINH VIÊN ĐỘC LẬP (V2.2 — TRA CỨU NHANH THEO MSSV)
+   Chỉ kết nối API công khai — KHÔNG chứa mã nguồn quản trị.
    ========================================================================== */
 
-let PORTAL_CLUBS = [];
 let PORTAL_LOCKED_CLUB = '';
 let PORTAL_POLL_TIMER = null;
 
@@ -96,63 +94,55 @@ function copyPortalText(text, label) {
   });
 }
 
-async function initPortalClubs(initialClubCode) {
-  const sel = document.getElementById('portalClubSelect');
+async function initPortalHeader(initialClubCode) {
   const banner = document.getElementById('portalLockedClubBanner');
   try {
     const res = await portalApiCall('publicListClubs', {});
-    PORTAL_CLUBS = Array.isArray(res.clubs) ? res.clubs : [];
     if (res.systemName) {
       document.getElementById('portalSystemTitle').textContent = res.systemName;
     }
-    if (sel) {
-      sel.innerHTML = '<option value="">-- Tất cả Câu lạc bộ --</option>' +
-        PORTAL_CLUBS.map(function(c) {
-          return '<option value="' + pEsc(c.maCLB) + '">' + pEsc(c.tenCLB) + ' (' + pEsc(c.maCLB) + ')</option>';
-        }).join('');
-    }
-    if (initialClubCode) {
-      const found = PORTAL_CLUBS.find(function(c) { return c.maCLB.toUpperCase() === initialClubCode.toUpperCase(); });
+    if (initialClubCode && Array.isArray(res.clubs)) {
+      const found = res.clubs.find(function(c) { return c.maCLB.toUpperCase() === initialClubCode.toUpperCase(); });
       if (found) {
         PORTAL_LOCKED_CLUB = found.maCLB;
-        if (sel) sel.value = found.maCLB;
         if (banner) {
-          banner.innerHTML = '🏢 Đang tra cứu riêng cho: <strong>' + pEsc(found.tenCLB) + '</strong> (' + pEsc(found.maCLB) + ')';
+          banner.innerHTML = '🏢 Đang tra cứu cho: <strong>' + pEsc(found.tenCLB) + '</strong>';
           banner.classList.remove('hidden');
         }
       }
     }
   } catch (err) {
-    document.getElementById('portalStatusHint').textContent = err.message;
+    const hint = document.getElementById('portalStatusHint');
+    if (hint) hint.textContent = err.message;
   }
 }
 
 function portalResetSearch() {
   stopPortalQrPolling();
   const input = document.getElementById('portalQueryInput');
-  if (input) input.value = '';
-  const sel = document.getElementById('portalClubSelect');
-  if (sel && !PORTAL_LOCKED_CLUB) sel.value = '';
+  if (input) {
+    input.value = '';
+    input.focus();
+  }
   document.getElementById('portalResultArea').innerHTML =
-    '<div class="portal-empty">Nhập <strong>Mã thành viên</strong>, <strong>Họ tên</strong>, <strong>Email</strong> hoặc <strong>Mã phiếu thu</strong> để kiểm tra các khoản cần đóng và nhận mã VietQR.</div>';
+    '<div class="portal-empty">Nhập <strong>Mã số sinh viên (MSSV)</strong> để kiểm tra tất cả các khoản Quỹ CLB / Tiền Liên Hoan cần đóng và nhận mã VietQR.</div>';
 }
 
 async function portalLookupInvoices(forcedQuery) {
   stopPortalQrPolling();
   const input = document.getElementById('portalQueryInput');
   const q = String(forcedQuery != null ? forcedQuery : (input ? input.value : '')).trim();
-  const sel = document.getElementById('portalClubSelect');
-  const maCLB = sel ? sel.value : PORTAL_LOCKED_CLUB;
 
   if (!q || q.length < 2) {
-    pToast('Vui lòng nhập ít nhất 2 ký tự (Mã TV, Họ tên, Email hoặc Mã phiếu).', 'error');
+    pToast('Vui lòng nhập Mã số sinh viên (MSSV).', 'error');
+    if (input) input.focus();
     return;
   }
 
   const area = document.getElementById('portalResultArea');
   area.innerHTML = '<div class="portal-empty">Đang tra cứu dữ liệu...</div>';
   try {
-    const res = await portalApiCall('publicLookupInvoices', { query: q, maCLB: maCLB });
+    const res = await portalApiCall('publicLookupInvoices', { query: q, maCLB: PORTAL_LOCKED_CLUB });
     const unpaid = res.unpaidInvoices || [];
     const paid = res.recentPaidInvoices || [];
     let html = '';
@@ -184,7 +174,7 @@ async function portalLookupInvoices(forcedQuery) {
         );
       }).join('');
     } else {
-      html += '<div class="portal-success-banner">✅ Tuyệt vời! Không còn khoản nào chưa thanh toán khớp với thông tin tìm kiếm.</div>';
+      html += '<div class="portal-success-banner">✅ Tuyệt vời! Không còn khoản nào chưa thanh toán cho MSSV này.</div>';
     }
 
     if (paid.length) {
@@ -210,7 +200,6 @@ async function portalLookupInvoices(forcedQuery) {
 
     area.innerHTML = html;
 
-    // Nếu người dùng mở trực tiếp bằng mã phiếu duy nhất -> tự mở luôn mã QR
     if (unpaid.length === 1 && unpaid[0].maPhieu.toUpperCase() === q.toUpperCase()) {
       const qrBoxId = 'portalQr_' + unpaid[0].maPhieu.replace(/[^A-Za-z0-9_]/g, '_');
       portalLoadQr(unpaid[0].maPhieu, qrBoxId);
@@ -285,6 +274,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     input.addEventListener('keydown', function(e) {
       if (e.key === 'Enter') portalLookupInvoices();
     });
+    input.focus();
   }
   const urlParams = new URLSearchParams(window.location.search || '');
   const boot = window.__GAS_BOOT_PARAMS__ || {};
@@ -292,7 +282,7 @@ document.addEventListener('DOMContentLoaded', async function() {
   const payParam = urlParams.get('pay') || urlParams.get('maPhieu') || boot.pay || '';
   const qParam = urlParams.get('q') || urlParams.get('maTV') || boot.q || '';
 
-  await initPortalClubs(clbParam);
+  await initPortalHeader(clbParam);
 
   const autoQuery = payParam || qParam;
   if (autoQuery) {
