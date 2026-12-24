@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cổng Tra Cứu &amp; Đóng Quỹ Sinh Viên (VietQR)</title>
+  <link rel="stylesheet" href="./style.css?v=2.1.0">
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+</head>
+<body class="portal-body">
+
+  <div class="portal-wrap">
+    <div class="portal-card">
+      <div class="portal-header">
+        <div class="portal-badge">🔒 CỔNG TRA CỨU SINH VIÊN ĐỘC LẬP</div>
+        <h1 id="portalSystemTitle">TRA CỨU &amp; ĐÓNG QUỸ CÂU LẠC BỘ</h1>
+        <p id="portalSubtitle">Tra cứu khoản đóng Quỹ CLB &amp; Tiền Liên Hoan • Quét mã VietQR chính xác từng đồng</p>
+        <div id="portalLockedClubBanner" class="portal-club-banner hidden"></div>
+      </div>
+
+      <div class="portal-search-box">
+        <div class="portal-form-row">
+          <div class="form-group" id="portalClubSelectWrap">
+            <label for="portalClubSelect">Chọn Câu lạc bộ</label>
+            <select id="portalClubSelect">
+              <option value="">-- Tất cả Câu lạc bộ --</option>
+            </select>
+          </div>
+          <div class="form-group" style="flex:1.5;">
+            <label for="portalQueryInput">Mã thành viên / Họ tên / Email / Mã phiếu thu</label>
+            <input type="text" id="portalQueryInput" placeholder="VD: TV001, Nguyễn Minh Anh, PTCLB..." autocomplete="off">
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button type="button" id="btnPortalSearch" class="btn btn-primary" onclick="portalLookupInvoices()">🔍 Tra cứu khoản đóng</button>
+          <button type="button" class="btn btn-secondary" onclick="portalResetSearch()">Làm mới</button>
+          <span id="portalStatusHint" style="font-size:12px;color:var(--muted);margin-left:auto;"></span>
+        </div>
+      </div>
+
+      <div id="portalResultArea" class="portal-results">
+        <div class="portal-empty">
+          Nhập <strong>Mã thành viên</strong>, <strong>Họ tên</strong>, <strong>Email</strong> hoặc <strong>Mã phiếu thu</strong> để kiểm tra các khoản Quỹ CLB / Tiền Liên Hoan cần đóng và nhận mã VietQR.
+        </div>
+      </div>
+
+      <div class="portal-footer">
+        Trang tra cứu công khai dành riêng cho sinh viên/thành viên. Mọi giao dịch chuyển khoản được ghi nhận theo đúng Mã phiếu thu.
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="./config.js?v=2.1.0"></script>
+  <script src="./portal.js?v=2.1.0"></script>
+</body>
+</html>
